@@ -1,0 +1,27 @@
+# Secrets et réglages personnels — ne jamais publier
+.env
+telechargeur_config.json
+
+# Exécutables (ffmpeg pèse ~145 Mo, au-delà de la limite GitHub de 100 Mo)
+*.exe
+*.dll
+
+# Python / PyInstaller
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+
+# Dossiers de test et fichiers produits par le logiciel
+test/
+test_*/
+tests_tmp/
+echecs_*.txt
+*.mp3
+*.mp4
+*.part
+*.ytdl
+
+# Tests
+.pytest_cache/
