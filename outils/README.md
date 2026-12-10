@@ -223,6 +223,7 @@ les cookies, les accès interdits, l'envoi au téléphone, le .zip, les qualité
 ```
 telechargeur.pyw          le logiciel (fenêtre + ligne de commande)
 serveur.py                le serveur du téléphone (page mobile, QR code, envoi des fichiers)
+habillage.py              l'apparence cassette : images et icône (aucune logique)
 tests/                    tests automatiques (pytest)
 .env.example              modèle du fichier de clé API
 .env                      ta clé Gemini (à créer, jamais publié)

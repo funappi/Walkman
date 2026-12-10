@@ -41,6 +41,7 @@ Mets le dossier du logiciel où tu veux, par exemple `C:\Walkman\`. Il doit cont
 ```
 telechargeur.pyw
 serveur.py
+habillage.py
 .env.example
 README.md
 INSTALLATION.md
@@ -70,6 +71,7 @@ Le dossier ressemble maintenant à :
 ```
 telechargeur.pyw
 serveur.py
+habillage.py
 yt-dlp.exe
 ffmpeg.exe
 ffprobe.exe
@@ -217,7 +219,7 @@ Pour lancer le logiciel sans fenêtre noire :
 ## Mettre à jour
 
 - **yt-dlp** : bouton **Mettre à jour yt-dlp** dans le logiciel (à faire si YouTube renvoie « 403 »).
-- **Le logiciel** : remplace `telechargeur.pyw` et `serveur.py` par les nouvelles versions, puis **ferme et
+- **Le logiciel** : remplace `telechargeur.pyw`, `serveur.py` et `habillage.py` par les nouvelles versions, puis **ferme et
   relance** le logiciel. Tes réglages (`telechargeur_config.json`) et ta clé (`.env`) sont conservés.
 
 En cas de souci, la section [Dépannage du README](README.md#dépannage) liste les messages courants.

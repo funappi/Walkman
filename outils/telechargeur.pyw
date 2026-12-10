@@ -59,6 +59,7 @@ from collections import namedtuple
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+import habillage
 import serveur
 
 if getattr(sys, "frozen", False):  # .exe PyInstaller
@@ -939,19 +940,27 @@ def main_serveur(args):
 
 # --------------------------------------------------------------- thèmes
 
-# Toutes les couleurs de l'interface. ok / err / info gardent un contraste
-# d'au moins 4,5:1 sur « champ » (fond du journal) dans les deux thèmes.
+# Toutes les couleurs de l'interface (habillage « Hi-fi 1976 »). ok / err / info
+# gardent un contraste d'au moins 4,5:1 sur « champ » (fond du journal) dans les
+# deux thèmes. Changer fg, sur_accent ou info demande de refaire les pictogrammes
+# de habillage.py (ils ont la couleur du texte).
 THEMES = {
-    "clair": dict(bg="#f0f0f0", fg="#1f2328", champ="#ffffff", bouton="#e1e1e1",
-                  bord="#c8c8c8", choix="#cfe3fb", sel="#cce4f7", accent="#0b65c2",
-                  sur_accent="#ffffff", ok="#1a7f37", err="#cf222e", info="#57606a"),
-    "sombre": dict(bg="#1e1f22", fg="#e6e6e6", champ="#2b2d31", bouton="#34363b",
-                   bord="#4a4d55", choix="#2f5d9e", sel="#264f78", accent="#3d8bfd",
-                   sur_accent="#ffffff", ok="#3fb950", err="#ff7b72", info="#9da5b0"),
+    "clair": dict(nom="clair", bg="#eadcbc", fg="#3a281a", champ="#fbf6e8", bouton="#f6ecd4",
+                  survol="#fdf6e4", bord="#c3a87a", ombre="#a88a58", sel="#f2cf9e",
+                  accent="#b0450e", accent_survol="#9a3a09", sur_accent="#fff8ea",
+                  ok="#476b14", err="#a8271a", info="#6b543c", bandeau="#6b4426"),
+    "sombre": dict(nom="sombre", bg="#211812", fg="#f3e6cc", champ="#2a1f18", bouton="#43322a",
+                   survol="#54402f", bord="#5a432f", ombre="#100a07", sel="#6b4426",
+                   accent="#f08a24", accent_survol="#ffa04a", sur_accent="#22140a",
+                   ok="#a9cf6a", err="#ff8a70", info="#bba98a", bandeau="#4a2f1d"),
 }
 CHOIX_THEME = (("clair", "Clair"), ("sombre", "Sombre"), ("systeme", "Système"))
 QR_TAILLE = 300                    # côté du QR code dessiné (pixels)
 VERT_ON, VERT_ON_SURVOL = "#1a7f37", "#16692e"   # bouton Serveur allumé (texte blanc, ≥ 5:1)
+POLICE_TOUCHE = ("Bahnschrift", 9, "bold")
+RAIES = ("#e9a825", "#e8741c", "#c2452d")        # moutarde, orange, rouille
+BANDEAU_HAUTEUR = 114
+HAUTEUR_AVEC_BANDEAU = 700         # fenêtre plus basse : le bandeau cède sa place à la liste
 
 
 def systeme_sombre():
@@ -987,7 +996,86 @@ def barre_titre_sombre(fenetre, actif):
         pass
 
 
-def appliquer_style(p):
+def melange(a, b, part):
+    """Couleur entre a (part = 0) et b (part = 1)."""
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - part) + int(b[i:i + 2], 16) * part):02x}"
+                         for i in (1, 3, 5))
+
+
+def image_touche(fond, bord, ombre, enfonce=0):
+    """Touche de magnétophone (16 x 20, coins arrondis, tranche sombre en bas),
+    étirée ensuite à la taille du bouton. enfonce : pixels dont elle descend."""
+    largeur, hauteur, tranche = 16, 20, 5
+    img = tk.PhotoImage(width=largeur, height=hauteur)
+
+    def rect(couleur, haut, bas):
+        for y in range(haut, bas):
+            d = min(y - haut, bas - 1 - y)
+            retrait = 2 if d == 0 else 1 if d == 1 else 0
+            img.put(couleur, to=(retrait, y, largeur - retrait, y + 1))
+
+    face = hauteur - tranche + enfonce
+    rect(ombre, enfonce, hauteur)
+    rect(bord, enfonce, face)
+    img.put(fond, to=(1, enfonce + 1, largeur - 1, face - 1))
+    return img
+
+
+def creer_touches(style, p, images):
+    """Les dessins des boutons d'un thème (une seule fois par thème : ttk ne
+    permet pas de redéfinir un élément). images garde les dessins en mémoire."""
+    n = p["nom"]
+    if f"{n}.touche" in style.element_names():
+        return
+
+    def dessin(fond, bord=None, ombre=p["ombre"], enfonce=0):
+        img = image_touche(fond, bord or fond, ombre, enfonce)
+        images.append(img)
+        return img
+
+    repos = dessin(p["bouton"], p["bord"])
+    survol = dessin(p["survol"], p["bord"])
+    appui = dessin(p["survol"], p["bord"], enfonce=3)
+    eteint = dessin(*(melange(p[c], p["bg"], 0.55) for c in ("bouton", "bord", "ombre")))
+    orange = dessin(p["accent"])
+    orange_survol = dessin(p["accent_survol"])
+    options = dict(border=(5, 7, 5, 9), padding=0, sticky="nsew")
+    style.element_create(f"{n}.touche", "image", repos, ("disabled", eteint),
+                         ("pressed", appui), ("active", survol), **options)
+    style.element_create(f"{n}.principale", "image", orange, ("disabled", eteint),
+                         ("pressed", dessin(p["accent_survol"], enfonce=3)),
+                         ("active", orange_survol), **options)
+    style.element_create(f"{n}.mode", "image", repos, ("selected", orange),
+                         ("pressed", appui), ("active", survol), **options)
+    style.element_create(f"{n}.serveur", "image", repos,
+                         ("selected", "active", dessin(VERT_ON_SURVOL)),
+                         ("selected", dessin(VERT_ON)),
+                         ("pressed", appui), ("active", survol), **options)
+
+
+def disposer_touches(style, p):
+    """Boutons : le dessin de la touche, puis le contenu (texte et pictogramme)."""
+    for nom_style, element, marge, police in (
+            ("TButton", "touche", (9, 6, 9, 10), POLICE_TOUCHE),
+            ("Principal.TButton", "principale", (12, 6, 12, 10), POLICE_TOUCHE),
+            ("Mode.Toolbutton", "mode", (16, 8, 16, 12), ("Bahnschrift", 11, "bold")),
+            ("Serveur.Toolbutton", "serveur", (10, 6, 10, 10), POLICE_TOUCHE)):
+        style.layout(nom_style, [(f"{p['nom']}.{element}", {"sticky": "nswe", "children": [
+            ("Button.padding", {"sticky": "nswe", "children": [
+                ("Button.label", {"sticky": "nswe"})]})]})])
+        style.configure(nom_style, padding=marge, font=police, width=0, anchor="center",
+                        background=p["bg"], foreground=p["fg"])
+        # le fond reste celui de la fenêtre : c'est lui qu'on voit dans les coins
+        style.map(nom_style, background=[("disabled", p["bg"]), ("pressed", p["bg"]),
+                                         ("active", p["bg"])])
+    style.map("TButton", foreground=[("disabled", p["info"])])
+    style.configure("Principal.TButton", foreground=p["sur_accent"])
+    style.map("Principal.TButton", foreground=[("disabled", p["info"])])
+    style.map("Mode.Toolbutton", foreground=[("selected", p["sur_accent"])])
+    style.map("Serveur.Toolbutton", foreground=[("selected", "#ffffff")])
+
+
+def appliquer_style(p, images):
     """Configure tous les widgets ttk avec la palette p (thème « clam » dans les
     deux cas, le seul qui accepte toutes les couleurs)."""
     style = ttk.Style()
@@ -998,12 +1086,8 @@ def appliquer_style(p):
                     selectforeground=p["fg"], insertcolor=p["fg"], arrowcolor=p["fg"],
                     focuscolor=p["accent"])
     style.map(".", foreground=[("disabled", p["info"])])
-    style.configure("TButton", background=p["bouton"], lightcolor=p["bouton"],
-                    darkcolor=p["bouton"], padding=(10, 4))
-    style.map("TButton",
-              background=[("disabled", p["bg"]), ("pressed", p["choix"]), ("active", p["bord"])],
-              lightcolor=[("active", p["bord"])], darkcolor=[("active", p["bord"])],
-              foreground=[("disabled", p["info"])])
+    creer_touches(style, p, images)
+    disposer_touches(style, p)
     for w in ("TCheckbutton", "TRadiobutton"):
         style.configure(w, indicatorforeground=p["sur_accent"], upperbordercolor=p["bord"],
                         lowerbordercolor=p["bord"])
@@ -1013,19 +1097,20 @@ def appliquer_style(p):
                                        ("!selected", p["champ"])])
     for w in ("TEntry", "TSpinbox"):
         style.configure(w, fieldbackground=p["champ"], foreground=p["fg"],
-                        background=p["bouton"], insertcolor=p["fg"])
+                        background=p["bouton"], insertcolor=p["fg"], padding=(6, 4))
         style.map(w, fieldbackground=[("disabled", p["bg"])],
                   foreground=[("disabled", p["info"])],
                   bordercolor=[("focus", p["accent"])])
     style.configure("Horizontal.TProgressbar", background=p["accent"], troughcolor=p["champ"],
-                    bordercolor=p["bord"], lightcolor=p["accent"], darkcolor=p["accent"])
+                    bordercolor=p["bord"], lightcolor=p["accent"], darkcolor=p["accent"],
+                    thickness=9)
     style.configure("TScrollbar", background=p["bouton"], troughcolor=p["champ"],
                     bordercolor=p["bord"], arrowcolor=p["fg"])
     style.map("TScrollbar", background=[("active", p["bord"])])
     style.configure("TLabelframe", bordercolor=p["bord"])
     style.configure("TLabelframe.Label", foreground=p["fg"])
     style.configure("Info.TLabel", foreground=p["info"])
-    style.configure("Titre.TLabel", font=("Segoe UI", 12, "bold"))
+    style.configure("Titre.TLabel", font=("Bahnschrift", 13, "bold"))
 
 
 def zone_texte(parent, **options):
@@ -1064,7 +1149,11 @@ class App:
         self.hote = HoteWeb(self.cfg, lambda: self.outils, self._journal_web,
                             self._reserver_web, self._liberer_web)
         self._migrer_config()
+        self._images = {}             # dessins chargés (tkinter les efface sinon)
+        self._touches = []            # dessins des boutons
 
+        root.iconphoto(True, *(self._image(f"icone{t}", getattr(habillage, f"ICONE_{t}"))
+                               for t in (64, 48, 32, 16)))
         root.title("Téléchargeur de listes (yt-dlp)")
         root.geometry("920x760")
         root.minsize(760, 600)
@@ -1114,26 +1203,75 @@ class App:
                   *self.duree_max.values()):
             v.trace_add("write", lambda *a: self._sauver_filtres())
 
+    # ---------- habillage
+    def _image(self, nom, donnees):
+        if nom not in self._images:
+            self._images[nom] = tk.PhotoImage(master=self.root, data=donnees)
+        return self._images[nom]
+
+    def _picto(self, nom, couleur):
+        cle = f"{nom}_{couleur[1:]}"
+        return self._image(cle, habillage.PICTOS[cle])
+
+    def _dessiner_bandeau(self, evenement=None):
+        """La cassette, le nom et les trois raies, à la largeur de la fenêtre."""
+        c = self.bandeau
+        largeur, hauteur = c.winfo_width(), BANDEAU_HAUTEUR
+        c.delete("all")
+        if largeur < 100:
+            return
+
+        def arrondi(marge, rayon, couleur):
+            g, h, d, b = marge, marge, largeur - marge, hauteur - marge
+            c.create_polygon(g + rayon, h, d - rayon, h, d - 3, h + 3, d, h + rayon,
+                             d, b - rayon, d - 3, b - 3, d - rayon, b, g + rayon, b,
+                             g + 3, b - 3, g, b - rayon, g, h + rayon, g + 3, h + 3,
+                             fill=couleur, outline="")
+
+        arrondi(0, 10, "#1c110a")
+        arrondi(3, 8, self.p["bandeau"])
+        c.create_image(16, hauteur // 2, anchor="w",
+                       image=self._image("bandeau", habillage.BANDEAU_PC))
+        debut = 16 + habillage.K7_LARGEUR + 16
+        for i, couleur in enumerate(RAIES):
+            c.create_rectangle(debut, 76 + 7 * i, largeur - 18, 83 + 7 * i, fill=couleur, outline="")
+
+    def _adapter_bandeau(self, evenement):
+        """Sur une fenêtre basse, le bandeau s'efface pour laisser la place."""
+        if evenement.widget is not self.root:
+            return
+        voulu = evenement.height >= HAUTEUR_AVEC_BANDEAU
+        if voulu and not self.bandeau.winfo_manager():
+            self.bandeau.pack(fill="x", padx=10, pady=(10, 0), before=self.haut)
+        elif not voulu and self.bandeau.winfo_manager():
+            self.bandeau.pack_forget()
+
     # ---------- interface
     def _construire_ui(self):
         pad = {"padx": 10, "pady": 4}
 
-        haut = ttk.Frame(self.root)
+        self.bandeau = tk.Canvas(self.root, height=BANDEAU_HAUTEUR, width=1,
+                                 highlightthickness=0, bd=0)
+        self.bandeau.pack(fill="x", padx=10, pady=(10, 0))
+        self.bandeau.bind("<Configure>", self._dessiner_bandeau)
+
+        haut = self.haut = ttk.Frame(self.root)
         haut.pack(fill="x", padx=10, pady=(10, 6))
         self.b_modes = []
-        for val, txt in (("audio", "🎵 Musique (MP3)"), ("video", "🎬 Vidéo (MP4)")):
-            b = tk.Radiobutton(haut, text=txt, variable=self.mode, value=val,
-                               indicatoron=False, font=("Segoe UI", 12, "bold"),
-                               padx=18, pady=7, bd=1, relief="flat", cursor="hand2",
-                               command=self._changer_mode)
+        for val, txt, picto in (("audio", " Musique (MP3)", "note"),
+                                ("video", " Vidéo (MP4)", "film")):
+            b = ttk.Radiobutton(haut, text=txt, variable=self.mode, value=val,
+                                style="Mode.Toolbutton", compound="left", cursor="hand2",
+                                command=self._changer_mode)
             b.pack(side="left", padx=(0, 8))
-            self.b_modes.append(b)
-        ttk.Button(haut, text="⚙ Paramètres", command=self._parametres).pack(side="right")
+            self.b_modes.append((b, picto))
+        self.b_param = ttk.Button(haut, text=" Paramètres", compound="left",
+                                  command=self._parametres)
+        self.b_param.pack(side="right")
         self.var_serveur = tk.BooleanVar(value=False)
-        self.b_serveur = tk.Checkbutton(haut, text="📱 Serveur : OFF", variable=self.var_serveur,
-                                        indicatoron=False, font=("Segoe UI", 10, "bold"),
-                                        padx=12, pady=5, bd=1, relief="flat", cursor="hand2",
-                                        command=self._basculer_serveur)
+        self.b_serveur = ttk.Checkbutton(haut, text=" Serveur : OFF", variable=self.var_serveur,
+                                         style="Serveur.Toolbutton", compound="left",
+                                         cursor="hand2", command=self._basculer_serveur)
         self.b_serveur.pack(side="right", padx=(0, 8))
         self.b_qr = ttk.Button(haut, text="QR code", command=self._fenetre_qr, state="disabled")
         self.b_qr.pack(side="right", padx=(0, 8))
@@ -1142,8 +1280,8 @@ class App:
             self.root,
             text="Ta liste — une ligne par musique/vidéo : « Artiste - Titre » ou un lien",
         ).pack(anchor="w", padx=10, pady=(4, 2))
-        cadre, self.zone = zone_texte(self.root, height=12, wrap="word",
-                                      font=("Segoe UI", 10), undo=True)
+        cadre, self.zone = zone_texte(self.root, height=8, wrap="word",
+                                      font=("Segoe UI", 10), undo=True, padx=8, pady=6)
         cadre.pack(fill="both", expand=True, padx=10)
 
         fil = ttk.Frame(self.root)
@@ -1165,9 +1303,11 @@ class App:
 
         btns = ttk.Frame(self.root)
         btns.pack(fill="x", **pad)
-        self.b_go = ttk.Button(btns, text="⬇  Télécharger", command=self._lancer)
+        self.b_go = ttk.Button(btns, text=" Télécharger", style="Principal.TButton",
+                               compound="left", command=self._lancer)
         self.b_go.pack(side="left")
-        self.b_img = ttk.Button(btns, text="📷 Depuis une image", command=self._menu_image)
+        self.b_img = ttk.Button(btns, text=" Depuis une image", compound="left",
+                                command=self._menu_image)
         self.b_img.pack(side="left", padx=(6, 0))
         self.ajouter = tk.BooleanVar(value=self.cfg.get("ajouter_image", True))
         ttk.Checkbutton(btns, text="Ajouter à la liste existante",
@@ -1192,14 +1332,20 @@ class App:
         self.menu_img.add_command(label="Choisir un fichier image (png, jpg, webp)…",
                                   command=self._image_fichier)
 
-        self.barre = ttk.Progressbar(self.root, mode="determinate")
-        self.barre.pack(fill="x", padx=10, pady=(6, 0))
+        defil = ttk.Frame(self.root)       # la bande passe d'une bobine à l'autre
+        defil.pack(fill="x", padx=10, pady=(6, 0))
+        self.l_bobines = (ttk.Label(defil), ttk.Label(defil))
+        self.l_bobines[0].pack(side="left", padx=(0, 6))
+        self.l_bobines[1].pack(side="right", padx=(6, 0))
+        self.barre = ttk.Progressbar(defil, mode="determinate")
+        self.barre.pack(side="left", fill="x", expand=True)
         self.statut = tk.StringVar(value="Prêt.")
         ttk.Label(self.root, textvariable=self.statut).pack(anchor="w", padx=10)
 
-        cadre, self.journal = zone_texte(self.root, height=10, state="disabled",
-                                         font=("Consolas", 9))
+        cadre, self.journal = zone_texte(self.root, height=6, state="disabled",
+                                         font=("Consolas", 9), padx=8, pady=4)
         cadre.pack(fill="both", expand=True, padx=10, pady=(4, 10))
+        self.root.bind("<Configure>", self._adapter_bandeau)
 
     # ---------- thème
     def _theme_sombre(self):
@@ -1220,9 +1366,14 @@ class App:
     def _appliquer_theme(self):
         self.sombre = sombre = self._theme_sombre()
         self.p = p = THEMES["sombre" if sombre else "clair"]
-        appliquer_style(p)
+        appliquer_style(p, self._touches)
 
         self.root.configure(bg=p["bg"])
+        self.bandeau.configure(bg=p["bg"])
+        self._dessiner_bandeau()
+        for etiquette, cote in zip(self.l_bobines, "gd"):
+            cle = f"{p['nom']}_{cote}"
+            etiquette.configure(image=self._image(cle, habillage.BOBINES[cle]))
         for z in (self.zone, self.journal):
             z.configure(bg=p["champ"], fg=p["fg"], insertbackground=p["fg"],
                         selectbackground=p["sel"], selectforeground=p["fg"],
@@ -1231,12 +1382,18 @@ class App:
         self.journal.tag_config("ok", foreground=p["ok"])
         self.journal.tag_config("err", foreground=p["err"])
         self.journal.tag_config("info", foreground=p["info"])
-        for b in self.b_modes:
-            b.configure(bg=p["bouton"], fg=p["fg"], selectcolor=p["choix"],
-                        activebackground=p["bord"], activeforeground=p["fg"])
+        fg, sur, info = p["fg"], p["sur_accent"], p["info"]
+        for b, nom in self.b_modes:
+            b.configure(image=(self._picto(nom, fg), "selected", self._picto(nom, sur)))
+        self.b_go.configure(image=(self._picto("down", sur), "disabled",
+                                   self._picto("down", info)))
+        self.b_img.configure(image=(self._picto("photo", fg), "disabled",
+                                    self._picto("photo", info)))
+        self.b_param.configure(image=self._picto("gear", fg))
+        self.b_serveur.configure(image=(self._picto("phone", fg), "selected",
+                                        self._picto("phone", THEMES["clair"]["sur_accent"])))
         self.menu_img.configure(bg=p["champ"], fg=p["fg"], activebackground=p["sel"],
                                 activeforeground=p["fg"], disabledforeground=p["info"])
-        self.b_serveur.configure(bg=p["bouton"], selectcolor=VERT_ON)
         self._maj_serveur_ui()
         barre_titre_sombre(self.root, sombre)
         self.fenetres = [f for f in self.fenetres if f.winfo_exists()]
@@ -1747,14 +1904,12 @@ class App:
     def _maj_serveur_ui(self):
         srv = self.serveur
         n = srv.nb_appareils() if srv else 0
-        if srv:
+        if srv:    # le vert et le texte blanc viennent du style (case cochée)
             self.b_serveur.config(
-                text="📱 Serveur : ON" + (f" · {n} téléphone{'s' if n > 1 else ''}" if n else ""),
-                fg="#ffffff", activeforeground="#ffffff", activebackground=VERT_ON_SURVOL)
+                text=" Serveur : ON" + (f" · {n} téléphone{'s' if n > 1 else ''}" if n else ""))
             self.b_qr.config(state="normal")
         else:
-            self.b_serveur.config(text="📱 Serveur : OFF", fg=self.p["fg"],
-                                  activeforeground=self.p["fg"], activebackground=self.p["bord"])
+            self.b_serveur.config(text=" Serveur : OFF")
             self.b_qr.config(state="disabled")
         if self.l_appareils and self.l_appareils.winfo_exists():
             self.l_appareils.config(

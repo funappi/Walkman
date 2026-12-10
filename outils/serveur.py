@@ -38,6 +38,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import habillage
+
 PORT_DEFAUT = 8765
 PORTS_ESSAYES = 20
 MAX_ELEMENTS = 300            # lignes acceptées par téléchargement
@@ -724,19 +726,30 @@ class Gestionnaire(BaseHTTPRequestHandler):
 
 # -------------------------------------------------------------------- pages
 
+def _svg_uri(svg):
+    return "data:image/svg+xml," + urllib.parse.quote(svg)
+
+
+# icône d'onglet : le SVG, et un PNG pour les navigateurs qui ne lisent pas le SVG
+ICONES_PAGE = ('<link rel="icon" type="image/png" sizes="64x64" '
+               f'href="data:image/png;base64,{habillage.ICONE_64}">'
+               f'<link rel="icon" type="image/svg+xml" href="{_svg_uri(habillage.ICONE_SVG)}">')
+
+
 def _page_simple(titre, texte):
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>Walkman</title>
+<meta name="color-scheme" content="light dark"><title>Walkman</title>{ICONES_PAGE}
 <style>body{{font:18px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;
-place-items:center;padding:24px;text-align:center;background:#f4f5f7;color:#1f2328}}
-@media(prefers-color-scheme:dark){{body{{background:#1e1f22;color:#e6e6e6}}}}
-h1{{font-size:1.4em;margin:.2em 0}}p{{max-width:28em;margin:.4em auto;opacity:.8}}</style></head>
-<body><main><h1>{titre}</h1><p>{texte}</p></main></body></html>"""
+place-items:center;padding:24px;text-align:center;background:#eadcbc;color:#3a281a}}
+@media(prefers-color-scheme:dark){{body{{background:#211812;color:#f3e6cc}}}}
+h1{{font-size:1.4em;margin:.2em 0}}p{{max-width:28em;margin:.4em auto;opacity:.85}}</style></head>
+<body><main><img src="{_svg_uri(habillage.ICONE_SVG)}" alt="" width="88" height="88">
+<h1>{titre}</h1><p>{texte}</p></main></body></html>"""
 
 
 PAGE_REFUS = _page_simple(
-    "🎧 Walkman",
+    "Walkman",
     "Scanne le QR code affiché sur l'ordinateur avec l'appareil photo du téléphone "
     "pour te connecter. Pas de QR code ? Allume le serveur avec le bouton « 📱 Serveur ».")
 PAGE_PERIME = _page_simple(
@@ -749,49 +762,58 @@ PAGE = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0b65c2">
-<title>Walkman</title>
+<meta name="theme-color" content="#6b4426" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#4a2f1d" media="(prefers-color-scheme: dark)">
+<title>Walkman</title>__ICONES__
 <style>
-:root{--bg:#f4f5f7;--carte:#fff;--fg:#1f2328;--doux:#57606a;--bord:#d0d7de;--accent:#0b65c2;
---accent-doux:#ddeafb;--sur:#fff;--ok:#1a7f37;--err:#cf222e;--champ:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#1e1f22;--carte:#2b2d31;--fg:#e6e6e6;--doux:#a3abb6;
---bord:#4a4d55;--accent:#4c94ff;--accent-doux:#24364f;--sur:#fff;--ok:#3fb950;--err:#ff7b72;--champ:#1e1f22}}
+:root{--bg:#eadcbc;--carte:#f4e9cf;--fg:#3a281a;--doux:#6b543c;--bord:#c3a87a;--accent:#b0450e;
+--sur:#fff8ea;--ok:#476b14;--err:#a8271a;--champ:#fbf6e8;--touche:#f6ecd4;--ombre:#a88a58;--bandeau:#6b4426;
+--titre:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#211812;--carte:#2e221a;--fg:#f3e6cc;--doux:#bba98a;
+--bord:#5a432f;--accent:#f08a24;--sur:#22140a;--ok:#a9cf6a;--err:#ff8a70;--champ:#2a1f18;--touche:#43322a;
+--ombre:#100a07;--bandeau:#4a2f1d}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .page{max-width:640px;margin:0 auto;padding:0 16px calc(130px + env(safe-area-inset-bottom))}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 4px}
-h1{font-size:1.25rem;margin:0}
+header{display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding:10px 0 6px}
+.bandeau{align-self:stretch;margin:0;display:flex;justify-content:center;padding:6px 12px;background:var(--bandeau);
+border:3px solid #1c110a;border-radius:10px}
+.bandeau img{display:block;max-width:100%;height:auto}
+.ico{display:inline-block;width:1.05em;height:1.05em;margin-right:.4em;vertical-align:-.16em;background:currentColor;
+-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+__CSS_ICONES__
 .pastille{font-size:.8rem;padding:2px 10px;border-radius:99px;border:1px solid var(--bord);color:var(--doux);white-space:nowrap}
 .pastille.ok{color:var(--ok);border-color:var(--ok)}.pastille.ko{color:var(--err);border-color:var(--err)}
 
 
-h2{font-size:.95rem;margin:22px 0 8px;color:var(--doux);font-weight:600}
+h2{font:700 .95rem var(--titre);letter-spacing:.06em;margin:22px 0 8px;color:var(--doux)}
 textarea{display:block;width:100%;min-height:150px;resize:vertical;padding:12px;border:1px solid var(--bord);
-border-radius:12px;background:var(--champ);color:var(--fg);font:inherit}
+border-radius:6px;background:var(--champ);color:var(--fg);font:inherit}
 textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
 .outils{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}
 
-.btn{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--bord);background:var(--carte);
-color:var(--fg);font:inherit;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;
+/* boutons : des touches de magnétophone, qui s'enfoncent */
+.btn{min-height:48px;padding:0 16px;border-radius:6px;border:1px solid var(--bord);border-bottom:5px solid var(--ombre);
+background:var(--touche);color:var(--fg);font:600 1rem var(--titre);display:flex;align-items:center;justify-content:center;
 cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
-.btn:active{transform:scale(.98)}
-.btn.principal{width:100%;background:var(--accent);color:var(--sur);border-color:var(--accent);font-size:1.05rem}
+.btn:active{transform:translateY(3px);border-bottom-width:2px;margin-bottom:3px}
+.btn.principal{width:100%;background:var(--accent);color:var(--sur);border-color:var(--accent);
+border-bottom-color:var(--ombre);font-size:1.1rem}
 .btn.petit{min-height:40px;padding:0 12px;font-size:.9rem}
 .btn:disabled,.btn.desactive{opacity:.45;pointer-events:none}
 .fichier-cache{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 
 /* format : petit sélecteur, distinct des onglets et du bouton principal */
-.format{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--bord);border-radius:12px;overflow:hidden;
-background:var(--carte)}
+.format{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .format label{position:relative}
-.format input{position:absolute;opacity:0;inset:0}
-.format span{display:block;text-align:center;padding:11px 4px;font-weight:600;color:var(--doux)}
-.format label+label span{border-left:1px solid var(--bord)}
-.format input:checked+span{background:var(--accent-doux);color:var(--accent)}
-.format input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
-.format{margin-top:6px}
+.format input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;z-index:1;cursor:pointer}
+.format span{display:block;text-align:center;padding:10px 4px;font:600 1rem var(--titre);background:var(--touche);
+border:1px solid var(--bord);border-bottom:5px solid var(--ombre);border-radius:6px}
+.format input:checked+span{background:var(--accent);color:var(--sur);border-color:var(--accent);
+border-bottom-color:var(--ombre)}
+.format input:focus-visible+span{outline:2px solid var(--fg);outline-offset:2px}
 
 /* qualité vidéo : se déplie sous le format quand MP4 est choisi */
 .qualite{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .25s ease,opacity .2s ease}
@@ -801,29 +823,35 @@ background:var(--carte)}
 .qualites{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:2px}
 .qualites label{position:relative}
 .qualites input{position:absolute;opacity:0;inset:0}
-.qualites span{display:block;text-align:center;padding:9px 4px;border:1px solid var(--bord);border-radius:12px;
+.qualites span{display:block;text-align:center;padding:9px 4px;border:1px solid var(--bord);border-radius:6px;
 background:var(--carte);cursor:pointer;transition:background .15s,border-color .15s}
-.qualites b{display:block;font-size:1rem}
+.qualites b{display:block;font:700 1rem var(--titre)}
 .qualites.deux{grid-template-columns:1fr 1fr}
 .qualites small{display:block;font-size:.72rem;color:var(--doux)}
-.qualites i{display:block;font-style:normal;font-size:.68rem;color:var(--doux);opacity:.8;margin-top:1px}
-.qualites input:checked+span{border-color:var(--accent);background:var(--accent-doux);color:var(--accent);
-box-shadow:0 0 0 1px var(--accent)}
-.qualites input:checked+span small,.qualites input:checked+span i{color:var(--accent)}
+.qualites i{display:block;font-style:normal;font-size:.68rem;color:var(--doux);margin-top:1px}
+.qualites input:checked+span{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .qualites input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.qualite{transition:none}}
 
 .aide{font-size:.85rem;color:var(--doux);margin:8px 0 0}
 #message{min-height:1.4em;margin:10px 0 0;font-size:.95rem}#message.err{color:var(--err)}#message.ok{color:var(--ok)}
 
-.carte{background:var(--carte);border:1px solid var(--bord);border-radius:12px;padding:14px;margin-top:16px}
+.carte{background:var(--carte);border:1px solid var(--bord);border-radius:8px;padding:14px;margin-top:16px}
 .carte-tete{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .carte-tete strong{font-size:1rem}
 progress{display:block;width:100%;height:10px;margin:10px 0 6px;accent-color:var(--accent)}
-.barre-globale{display:flex;align-items:center;gap:10px}.barre-globale progress{flex:1;margin:10px 0}
+.barre-globale{display:flex;align-items:center;gap:8px}.barre-globale progress{flex:1;min-width:0;margin:10px 0}
+/* la bande passe d'une bobine à l'autre */
+#barre{-webkit-appearance:none;appearance:none;height:10px;border:1px solid var(--bord);border-radius:5px;
+overflow:hidden;background:var(--champ)}
+#barre::-webkit-progress-bar{background:var(--champ)}#barre::-webkit-progress-value{background:var(--accent)}
+#barre::-moz-progress-bar{background:var(--accent)}
+.bobine{flex:none;width:18px;height:18px;background:var(--accent);
+-webkit-mask:var(--bobine) center/contain no-repeat;mask:var(--bobine) center/contain no-repeat}
+.bobine.droite{background:var(--doux)}
 #barre-pct{font-variant-numeric:tabular-nums;font-weight:600;min-width:3.2em;text-align:right}
 #morceaux{margin-top:10px}
-.etape{background:var(--bg);border:1px solid var(--bord);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.etape{background:var(--champ);border:1px solid var(--bord);border-radius:6px;padding:10px 12px;margin-bottom:8px}
 .etape .nom{display:block;font-weight:600;overflow-wrap:anywhere}
 .etape-txt{display:block;color:var(--doux);font-size:.85rem;margin-top:2px}
 .etape-recu .etape-txt{color:var(--ok)}.etape-echec .etape-txt,.etape-erreur-envoi .etape-txt{color:var(--err)}
@@ -866,7 +894,7 @@ animation:tourne .8s linear infinite}
 .v-barre{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;color:#fff}
 .v-barre strong{white-space:nowrap}
 .v-astuce{flex:1;font-size:.8rem;color:#bbb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v-barre .btn{background:#2b2d31;color:#fff;border-color:#4a4d55}
+.v-barre .btn{background:#43322a;color:#fff;border-color:#5a432f;border-bottom-color:#100a07}
 .v-zone{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;
 padding:0 8px calc(8px + env(safe-area-inset-bottom))}
 #v-img{display:block;width:100%;height:auto;margin:0 auto;cursor:zoom-in}
@@ -883,10 +911,11 @@ padding:8px 16px calc(8px + env(safe-area-inset-bottom));display:none;z-index:2}
 </head>
 <body>
 <div class="page">
-<header><h1>🎧 Walkman</h1><span id="lien" class="pastille">connexion…</span></header>
+<header><span id="lien" class="pastille">connexion…</span>
+<h1 class="bandeau"><img src="data:image/png;base64,__BANDEAU__" width="334" height="96" alt="Walkman"></h1></header>
 <div class="format" role="radiogroup" aria-label="Format">
-  <label><input type="radio" name="mode" value="audio" checked><span>🎵 Musique (MP3)</span></label>
-  <label><input type="radio" name="mode" value="video"><span>🎬 Vidéo (MP4)</span></label>
+  <label><input type="radio" name="mode" value="audio" checked><span><i class="ico ico-note"></i>Musique (MP3)</span></label>
+  <label><input type="radio" name="mode" value="video"><span><i class="ico ico-film"></i>Vidéo (MP4)</span></label>
 </div>
 <div class="qualite" id="qualite-audio">
   <div class="qualite-int">
@@ -911,7 +940,7 @@ padding:8px 16px calc(8px + env(safe-area-inset-bottom));display:none;z-index:2}
   <h2>1. Ta liste</h2>
   <textarea id="liste" placeholder="Une ligne par morceau : « Artiste - Titre » ou un lien YouTube" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
   <div class="outils">
-    <label class="btn petit" id="btn-image" for="image">📷 Lire une capture d'écran</label>
+    <label class="btn petit" id="btn-image" for="image"><i class="ico ico-photo"></i>Lire une capture d'écran</label>
     <button class="btn petit" id="vider" type="button">Vider</button>
   </div>
   <input type="file" id="image" class="fichier-cache" accept="image/*" multiple>
@@ -919,14 +948,14 @@ padding:8px 16px calc(8px + env(safe-area-inset-bottom));display:none;z-index:2}
   <div class="captures" id="captures" hidden aria-live="polite"></div>
 
   <h2>2. C'est parti</h2>
-  <button class="btn principal" id="go" type="button">⬇ Télécharger sur ce téléphone</button>
+  <button class="btn principal" id="go" type="button"><i class="ico ico-down"></i>Télécharger sur ce téléphone</button>
   <p class="aide">L'ordinateur cherche et convertit les morceaux, puis chacun arrive tout seul dans les téléchargements de ce téléphone. Rien n'est gardé sur l'ordinateur.</p>
   <div id="message" role="status" aria-live="polite"></div>
 
   <div class="carte" id="suivi" hidden>
     <div class="carte-tete"><strong id="suivi-titre"></strong>
       <button class="btn petit" id="stop" type="button">Arrêter</button></div>
-    <div class="barre-globale"><progress id="barre" value="0" max="1"></progress><span id="barre-pct">0 %</span></div>
+    <div class="barre-globale"><i class="bobine"></i><progress id="barre" value="0" max="1"></progress><i class="bobine droite"></i><span id="barre-pct">0 %</span></div>
     <div id="tout" class="tout" hidden>
       <button class="btn principal" id="tout-btn" type="button"></button>
       <a class="btn principal" id="tout-zip-principal" href="/envoi-tout.zip" download hidden></a>
@@ -1423,4 +1452,24 @@ tick();
 </body>
 </html>
 """
+
+
+def _css_icones():
+    """Les pictogrammes et la bobine, en masques CSS : ils prennent la couleur du texte."""
+    def variable(classe, nom, corps):
+        svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' "
+               f"stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{corps}</svg>")
+        return f'.{classe}{{--{nom}:url("{_svg_uri(svg)}")}}'
+
+    regles = [variable(f"ico-{n}", "m", f"<path d='{d}'/>") for n, d in habillage.TRACES.items()]
+    # bobine à six dents : un anneau et six rayons, le centre reste transparent
+    rayons = "".join(f"<path d='M12 5.5v4' transform='rotate({a} 12 12)' stroke-width='2.6'/>"
+                     for a in range(0, 360, 60))
+    regles.append(variable("bobine", "bobine", "<circle cx='12' cy='12' r='9' stroke-width='5'/>" + rayons))
+    return "\n".join(regles)
+
+
+for _repere, _valeur in (("__ICONES__", ICONES_PAGE), ("__CSS_ICONES__", _css_icones()),
+                         ("__BANDEAU__", habillage.BANDEAU_TEL)):
+    PAGE = PAGE.replace(_repere, _valeur)
 
