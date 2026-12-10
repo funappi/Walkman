@@ -94,6 +94,8 @@ Dans un terminal :
 python -m pip install segno pillow
 ```
 
+Tu peux aussi lancer `python -m pip install -r requirements.txt` depuis le dossier `outils`.
+
 - **segno** dessine le **QR code** pour le téléphone. Sans lui, le logiciel affiche le lien en texte et
   propose un bouton **Installer le QR code**.
 - **Pillow** permet de **coller une capture** depuis le presse-papiers sur le PC.

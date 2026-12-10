@@ -338,6 +338,13 @@ def expliquer(err, code, a_fichier):
 
 # ------------------------------------------------------- téléchargement
 
+def lancer_texte(cmd, stderr):
+    """Lance un programme sans fenêtre ; sa sortie est lue en texte UTF-8 (stdout en tube)."""
+    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=stderr, text=True, encoding="utf-8",
+                            errors="replace", creationflags=NO_WINDOW)
+
+
 def tuer_arbre(proc):
     """Tue yt-dlp ET ses enfants (ffmpeg, deno…), sinon ils continuent seuls."""
     if proc.poll() is not None:
@@ -396,10 +403,7 @@ class Telechargeur:
             with self._verrou:
                 if self.stop.is_set():
                     return False, "arrêté"
-                self.proc = subprocess.Popen(
-                    cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                    errors="replace", creationflags=NO_WINDOW)
+                self.proc = lancer_texte(cmd, subprocess.PIPE)
             out, err = self.proc.communicate()
             code = self.proc.returncode
         except Exception as e:  # yt-dlp introuvable, etc.
@@ -529,19 +533,20 @@ def memoriser_cle(cle):
         f.write("\n".join(lignes) + "\n")
 
 
-def cle_gemini():
-    """La variable d'environnement GEMINI_API_KEY a priorité sur le fichier .env."""
-    for v in (os.environ.get("GEMINI_API_KEY"), lire_env().get("GEMINI_API_KEY")):
+def _reglage_gemini(nom, defaut=None):
+    """La variable d'environnement a priorité sur le fichier .env."""
+    for v in (os.environ.get(nom), lire_env().get(nom)):
         if v and v.strip():
             return v.strip()
-    return None
+    return defaut
+
+
+def cle_gemini():
+    return _reglage_gemini("GEMINI_API_KEY")
 
 
 def modele_gemini():
-    for v in (os.environ.get("GEMINI_MODEL"), lire_env().get("GEMINI_MODEL")):
-        if v and v.strip():
-            return v.strip()
-    return GEMINI_MODELE_DEFAUT
+    return _reglage_gemini("GEMINI_MODEL", GEMINI_MODELE_DEFAUT)
 
 
 def type_image(donnees):
@@ -841,16 +846,24 @@ def main_test(args):
     return 0 if not echecs else 1
 
 
+def _cle_et_modele():
+    """(clé, modèle) Gemini, ou None après avoir affiché l'aide si la clé manque."""
+    cle = cle_gemini()
+    if not cle:
+        print(AIDE_CLE.format(dossier=APP_DIR))
+        return None
+    return cle, modele_gemini()
+
+
 def main_image(args):
     _sortie_utf8()
     if len(args) != 1:
         print("Usage : python telechargeur.pyw --image capture.png")
         return 2
-    cle = cle_gemini()
-    if not cle:
-        print(AIDE_CLE.format(dossier=APP_DIR))
+    reglages = _cle_et_modele()
+    if not reglages:
         return 2
-    modele = modele_gemini()
+    cle, modele = reglages
     print(f"Lecture de l'image avec {modele}…", flush=True)
     try:
         titres = lire_titres(*lire_image(args[0]), cle, modele)
@@ -864,11 +877,10 @@ def main_image(args):
 
 def main_gemini():
     _sortie_utf8()
-    cle = cle_gemini()
-    if not cle:
-        print(AIDE_CLE.format(dossier=APP_DIR))
+    reglages = _cle_et_modele()
+    if not reglages:
         return 2
-    modele = modele_gemini()
+    cle, modele = reglages
     print(f"Test de la clé avec {modele}…", flush=True)
     try:
         tester_gemini(cle, modele)
@@ -1653,10 +1665,7 @@ class App:
 
         def run():
             try:
-                p = subprocess.Popen(
-                    [ytdlp, "-U"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                    errors="replace", creationflags=NO_WINDOW)
+                p = lancer_texte([ytdlp, "-U"], subprocess.STDOUT)
                 for l in p.stdout:
                     if l.strip():
                         self.q.put(("log", l.rstrip(), "info"))

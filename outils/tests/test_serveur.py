@@ -130,6 +130,23 @@ def test_nouveau_jeton_deconnecte_et_invalide_l_ancien_lien(srv):
     assert Client(srv).get(f"/?t={ancien}", cookie=False)[0] == 403
 
 
+def test_la_session_expire_cote_serveur_apres_la_duree_du_cookie(srv):
+    c = Client(srv).rejoindre()
+    assert c.get("/api/etat")[0] == 200
+    assert c.cookie in srv._admission
+    srv._admission[c.cookie] -= serveur.COOKIE_DUREE + 1   # admis il y a plus de 12 h
+    assert c.get("/api/etat")[0] == 401
+    assert c.cookie not in srv._admission and srv.nb_appareils() == 0
+    c2 = Client(srv).rejoindre()                            # un nouveau scan du QR code refonctionne
+    assert c2.get("/api/etat")[0] == 200
+
+
+def test_longueur_en_chiffres_unicode_refusee(srv):
+    s = Client(srv).rejoindre()
+    statut, _, _ = s.requete("POST", "/api/arreter", b"{}", {"Content-Type": "application/json", "X-Walkman": "1", "Content-Length": "\u00b2"})
+    assert statut == 411   # « ² » est un chiffre pour str.isdigit() mais pas pour int()
+
+
 def test_arreter_coupe_tout_et_le_prochain_demarrage_a_un_jeton_neuf(moteur, hote):
     s = serveur.ServeurWeb(moteur, hote, port=0, ecoute="127.0.0.1",
                            racine=hote.d / "envois")

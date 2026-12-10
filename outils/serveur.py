@@ -24,7 +24,6 @@ Le serveur est lancé avec deux objets :
 import hmac
 import ipaddress
 import json
-import mimetypes
 import os
 import re
 import secrets
@@ -376,6 +375,7 @@ class ServeurWeb:
         self.jeton = None
         self.port = None
         self._appareils = {}      # identifiant du cookie → dernier passage (monotonic)
+        self._admission = {}      # identifiant du cookie → heure d'admission (monotonic) : la session expire côté serveur
 
     @property
     def actif(self):
@@ -411,6 +411,7 @@ class ServeurWeb:
             httpd, self._httpd = self._httpd, None
             self.jeton, self.port = None, None
             self._appareils.clear()
+            self._admission.clear()
         self.eveille.arreter()
         if httpd:
             httpd.shutdown()
@@ -426,6 +427,7 @@ class ServeurWeb:
         with self._v:
             self.jeton = secrets.token_urlsafe(16)
             self._appareils.clear()
+            self._admission.clear()
         return self.jeton
 
     def lien(self):
@@ -453,14 +455,20 @@ class ServeurWeb:
             if len(self._appareils) >= APPAREILS_MAX:
                 plus_ancien = min(self._appareils, key=self._appareils.get)
                 del self._appareils[plus_ancien]
+                self._admission.pop(plus_ancien, None)
             ident = secrets.token_urlsafe(18)
-            self._appareils[ident] = time.monotonic()
+            self._appareils[ident] = self._admission[ident] = time.monotonic()
             return ident
 
     def reconnaitre(self, ident):
         with self._v:
             if ident in self._appareils:
-                self._appareils[ident] = time.monotonic()
+                maintenant = time.monotonic()
+                if maintenant - self._admission.get(ident, 0) > COOKIE_DUREE:  # même durée que le cookie : un cookie copié ne vaut pas plus
+                    del self._appareils[ident]
+                    self._admission.pop(ident, None)
+                    return False
+                self._appareils[ident] = maintenant
                 return True
             return False
 
@@ -568,7 +576,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
             # l'en-tête X-Walkman ne peut pas être ajouté par un autre site sans autorisation
             if not self._connecte() or self.headers.get("X-Walkman") != "1":
                 n = self.headers.get("Content-Length", "")
-                self._vider(int(n) if n.isdigit() else 0, 16 * 1024 * 1024)
+                self._vider(int(n) if n.isascii() and n.isdigit() else 0, 16 * 1024 * 1024)
                 return self._erreur(401, "Session terminée : scanne le QR code de l'ordinateur.")
             if chemin == "/api/telecharger":
                 return self._telecharger()
@@ -587,7 +595,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
 
     def _corps(self, maximum):
         n = self.headers.get("Content-Length", "")
-        if not n.isdigit():
+        if not (n.isascii() and n.isdigit()):
             self._erreur(411, "Taille de la requête manquante.")
             return None
         if int(n) > maximum:

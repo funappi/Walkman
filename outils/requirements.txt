@@ -1,0 +1,3 @@
+# Modules Python tiers à installer pour le Walkman (python -m pip install -r requirements.txt)
+segno
+pillow
