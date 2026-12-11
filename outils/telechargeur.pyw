@@ -2149,7 +2149,20 @@ class App:
         self.root.destroy()
 
 
+def identifier_application():
+    """Sans cela, Windows range la fenêtre sous Python dans la barre des tâches,
+    avec l'icône de Python au lieu de la nôtre."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Funappi.Walkman")
+    except Exception:
+        pass
+
+
 def lancer_fenetre():
+    identifier_application()
     root = tk.Tk()
     App(root)
     root.mainloop()

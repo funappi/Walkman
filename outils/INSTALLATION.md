@@ -42,6 +42,7 @@ Mets le dossier du logiciel où tu veux, par exemple `C:\Walkman\`. Il doit cont
 telechargeur.pyw
 serveur.py
 habillage.py
+walkman.ico
 .env.example
 README.md
 INSTALLATION.md
@@ -206,6 +207,8 @@ Pour lancer le logiciel sans fenêtre noire :
    pythonw.exe "C:\Walkman\telechargeur.pyw"
    ```
 3. Nom : **Walkman**, puis **Terminer**.
+4. Pour l'icône cassette : clic droit sur le raccourci › **Propriétés › Changer d'icône** › **Parcourir** ›
+   choisis `walkman.ico` dans le dossier du logiciel.
 
 ## Vérification finale
 
